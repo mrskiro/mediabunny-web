@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, type ChangeEvent, type DragEvent } from 'react'
+import { useState, useCallback, useMemo, useEffect, type ChangeEvent, type DragEvent } from 'react'
 import { compressVideo, type CompressionQuality, type OutputCodec, type FitMode } from './lib/compressor'
 import { getVideoMetadata, estimateCompressedSize, type VideoMetadata } from './lib/video-utils'
 
@@ -14,12 +14,22 @@ export const App = () => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 
   // 推定ファイルサイズを計算
   const estimatedSize = useMemo(() => {
     if (!metadata) return null
     return estimateCompressedSize(metadata, quality, maxWidth)
   }, [metadata, quality, maxWidth])
+
+  // クリーンアップ: コンポーネントアンマウント時にBlobURLを解放
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl)
+      }
+    }
+  }, [previewUrl])
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0]
@@ -75,6 +85,12 @@ export const App = () => {
     setProgress(0)
     setOutputBlob(null)
 
+    // 既存のプレビューURLをクリーンアップ
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl)
+      setPreviewUrl(null)
+    }
+
     try {
       const blob = await compressVideo(
         file,
@@ -82,6 +98,10 @@ export const App = () => {
         setProgress
       )
       setOutputBlob(blob)
+
+      // プレビュー用のBlobURLを作成
+      const url = URL.createObjectURL(blob)
+      setPreviewUrl(url)
     } catch (error) {
       console.error('圧縮エラー:', error)
       alert('動画の圧縮に失敗しました')
@@ -357,6 +377,21 @@ export const App = () => {
                 </div>
               </div>
             </div>
+
+            {/* 圧縮後の動画プレビュー */}
+            {previewUrl && (
+              <div className="mt-4 pt-4 border-t border-green-800">
+                <label className="text-slate-300 text-sm font-medium mb-2 block">プレビュー</label>
+                <video
+                  src={previewUrl}
+                  controls
+                  className="w-full rounded-lg bg-black"
+                  style={{ maxHeight: '400px' }}
+                >
+                  お使いのブラウザは動画再生に対応していません。
+                </video>
+              </div>
+            )}
           </div>
         )}
       </div>
